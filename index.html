@@ -60,21 +60,90 @@
 
     <!-- Title Screen Overlay -->
     <div id="screen-title" class="overlay hidden">
-      <div class="panel">
+      <div class="panel title-panel">
         <div class="code-tag">G0739 // SALVAGE PROTOCOL</div>
-        <h1 class="game-title">HARPOON<br /><span>BOLOMETER</span></h1>
+        <h1 class="game-title horror-title">HARPOON<br /><span>BOLOMETER</span></h1>
         <p class="subtitle">
-          Sweep the darkness with your thermal bolometer. Ricochet harpoons off
-          steel plates to energize the bulkhead relays—and stay out of the
-          lurkers' sightlines.
+          Sweep the abyssal fog with your thermal bolometer. Ricochet harpoons
+          to energize the bulkhead relays—and never wake what moves in the dark.
         </p>
+        <div class="menu-actions">
+          <button id="btn-start" class="btn-primary btn-lg">PLAY</button>
+          <div class="menu-row">
+            <button id="btn-levels" class="btn-secondary">LEVELS</button>
+            <button id="btn-instructions" class="btn-secondary">INSTRUCTIONS</button>
+            <button id="btn-settings" class="btn-secondary">SETTINGS</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Selection Overlay -->
+    <div id="screen-levels" class="overlay hidden">
+      <div class="panel">
+        <div class="code-tag cyan">SECTOR SELECT</div>
+        <h2 class="overlay-title horror-sub">CHOOSE DEPTH</h2>
+        <div class="level-grid">
+          <button class="level-card" data-level="0">
+            <span class="level-num">SECTOR 01</span>
+            <span class="level-name">Flooded Airlock</span>
+            <span class="level-meta">3 Relays • 1 Lurker • 90s O₂</span>
+          </button>
+          <button class="level-card" data-level="1">
+            <span class="level-num">SECTOR 02</span>
+            <span class="level-name">Reactor Core</span>
+            <span class="level-meta">4 Relays • 2 Lurkers • 85s O₂</span>
+          </button>
+        </div>
+        <button class="btn-secondary" data-back="title">BACK</button>
+      </div>
+    </div>
+
+    <!-- Instructions Overlay -->
+    <div id="screen-instructions" class="overlay hidden">
+      <div class="panel">
+        <div class="code-tag cyan">FIELD MANUAL</div>
+        <h2 class="overlay-title horror-sub">INSTRUCTIONS</h2>
+        <div class="instructions-list">
+          <div><strong>1. Scan:</strong> Move your mouse to sweep the thermal bolometer. Faster pings and a rising meter mean a target is ahead.</div>
+          <div><strong>2. Ricochet:</strong> Fire your harpoon off cyan steel plates to strike relays hidden behind solid bulkheads.</div>
+          <div><strong>3. Survive:</strong> Do <em>not</em> hit patrolling red Thermal Lurkers or run out of oxygen / harpoons.</div>
+          <div><strong>4. Escape:</strong> Once all amber relays are energized, harpoon the glowing <strong>EXIT</strong> switch.</div>
+        </div>
         <div class="controls-grid">
           <div><kbd>MOUSE</kbd> Aim &amp; Scan</div>
           <div><kbd>CLICK</kbd> / <kbd>SPACE</kbd> Fire Harpoon</div>
           <div><kbd>R</kbd> Restart Sector</div>
-          <div><kbd>M</kbd> Mute Audio</div>
+          <div><kbd>M</kbd> Mute All Audio</div>
         </div>
-        <button id="btn-start" class="btn-primary">INITIATE DIVE</button>
+        <button class="btn-secondary" data-back="title">BACK</button>
+      </div>
+    </div>
+
+    <!-- Settings Overlay -->
+    <div id="screen-settings" class="overlay hidden">
+      <div class="panel">
+        <div class="code-tag cyan">SYSTEM CONFIG</div>
+        <h2 class="overlay-title horror-sub">SETTINGS</h2>
+        <div class="settings-list">
+          <label class="setting-row">
+            <span>Sound Effects (SFX)</span>
+            <input type="checkbox" id="opt-sfx" checked />
+          </label>
+          <label class="setting-row">
+            <span>Background Music / Drone</span>
+            <input type="checkbox" id="opt-music" checked />
+          </label>
+          <label class="setting-row">
+            <span>Screen Shake</span>
+            <input type="checkbox" id="opt-shake" checked />
+          </label>
+          <label class="setting-row">
+            <span>Fog &amp; Darkness</span>
+            <input type="range" id="opt-fog" min="0.2" max="1" step="0.1" value="0.7" />
+          </label>
+        </div>
+        <button class="btn-secondary" data-back="title">BACK</button>
       </div>
     </div>
 

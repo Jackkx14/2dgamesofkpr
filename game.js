@@ -24,6 +24,9 @@
   const loaderBar = document.getElementById("loader-bar");
   const loaderStatus = document.getElementById("loader-status");
   const screenTitle = document.getElementById("screen-title");
+  const screenLevels = document.getElementById("screen-levels");
+  const screenInstructions = document.getElementById("screen-instructions");
+  const screenSettings = document.getElementById("screen-settings");
   const screenLevelClear = document.getElementById("screen-level-clear");
   const screenWin = document.getElementById("screen-win");
   const screenLose = document.getElementById("screen-lose");
@@ -38,6 +41,8 @@
     constructor() {
       this.ctx = null;
       this.muted = false;
+      this.sfxEnabled = true;
+      this.musicEnabled = true;
       this.droneOsc = null;
       this.droneGain = null;
       this.lastPingTime = 0;
@@ -57,22 +62,26 @@
       this.droneGain = this.ctx.createGain();
       this.droneOsc.type = "sine";
       this.droneOsc.frequency.value = 46;
-      this.droneGain.gain.value = this.muted ? 0 : 0.035;
+      this.droneGain.gain.value = (!this.muted && this.musicEnabled) ? 0.035 : 0;
       this.droneOsc.connect(this.droneGain);
       this.droneGain.connect(this.ctx.destination);
       this.droneOsc.start();
     }
 
+    updateMusicGain() {
+      if (!this.droneGain || !this.ctx) return;
+      const target = (!this.muted && this.musicEnabled) ? 0.035 : 0;
+      this.droneGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.06);
+    }
+
     toggleMute() {
       this.muted = !this.muted;
-      if (this.droneGain) {
-        this.droneGain.gain.setTargetAtTime(this.muted ? 0 : 0.035, this.ctx.currentTime, 0.05);
-      }
+      this.updateMusicGain();
       btnMute.textContent = this.muted ? "🔇" : "🔊";
     }
 
     playTone(freq, duration, type = "sine", volume = 0.12, endFreq = null) {
-      if (this.muted || !this.ctx) return;
+      if (this.muted || !this.sfxEnabled || !this.ctx) return;
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
@@ -245,14 +254,26 @@
   // Global Game State Variables
   // ---------------------------------------------------------------------------
   const gameState = {
-    mode: "loading", // loading | title | playing | level_clear | win | lose
+    mode: "loading", // loading | title | levels | instructions | settings | playing | level_clear | win | lose
     levelIndex: 0,
     score: 0,
     totalTime: 0,
     totalShots: 0,
     isPaused: false,
-    isMuted: false
+    isMuted: false,
+    shakeEnabled: true,
+    fogIntensity: 0.7
   };
+
+  // Animated background fog clouds
+  const fogBanks = Array.from({ length: 8 }, (_, i) => ({
+    x: (i / 8) * W + Math.random() * 120,
+    y: HUD_HEIGHT + Math.random() * (H - HUD_HEIGHT),
+    r: 140 + Math.random() * 160,
+    vx: 10 + Math.random() * 16,
+    vy: (Math.random() - 0.5) * 6,
+    alpha: 0.08 + Math.random() * 0.08
+  }));
 
   // Unified Keyboard & Mouse Input State
   const input = {
@@ -319,10 +340,13 @@
     gameState.mode = newState;
     screenLoading.classList.toggle("hidden", state !== "loading");
     screenTitle.classList.toggle("hidden", state !== "title");
+    screenLevels.classList.toggle("hidden", state !== "levels");
+    screenInstructions.classList.toggle("hidden", state !== "instructions");
+    screenSettings.classList.toggle("hidden", state !== "settings");
     screenLevelClear.classList.toggle("hidden", state !== "level_clear");
     screenWin.classList.toggle("hidden", state !== "win");
     screenLose.classList.toggle("hidden", state !== "lose");
-    hudEl.classList.toggle("hidden", state === "title" || state === "loading");
+    hudEl.classList.toggle("hidden", ["loading", "title", "levels", "instructions", "settings"].includes(state));
   }
 
   function spawnParticles(x, y, color, count = 14, speed = 150) {
@@ -388,6 +412,15 @@
   // Update Loop
   // ---------------------------------------------------------------------------
   function update(dt) {
+    // Update animated fog banks
+    for (const f of fogBanks) {
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      if (f.x - f.r > W) f.x = -f.r;
+      if (f.y < HUD_HEIGHT - f.r) f.y = H + f.r;
+      if (f.y > H + f.r) f.y = HUD_HEIGHT - f.r;
+    }
+
     // Update drifting debris
     for (const d of debris) {
       d.y += d.vy * dt;
@@ -607,7 +640,7 @@
   // ---------------------------------------------------------------------------
   function render() {
     ctx.save();
-    if (shake > 0) {
+    if (shake > 0 && gameState.shakeEnabled) {
       ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
     }
 
@@ -623,6 +656,18 @@
     }
     for (let y = HUD_HEIGHT; y < H; y += 40) {
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // Animated background fog clouds
+    for (const f of fogBanks) {
+      const fg = ctx.createRadialGradient(f.x, f.y, 10, f.x, f.y, f.r);
+      const a = f.alpha * gameState.fogIntensity;
+      fg.addColorStop(0, `rgba(68, 128, 138, ${a})`);
+      fg.addColorStop(1, "rgba(6, 16, 23, 0)");
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Drifting marine snow
@@ -779,8 +824,8 @@
         player.x, player.y, 420
       );
       grad.addColorStop(0, "rgba(0, 0, 0, 0)");
-      grad.addColorStop(0.55, "rgba(2, 6, 10, 0.35)");
-      grad.addColorStop(1, "rgba(1, 3, 6, 0.72)");
+      grad.addColorStop(0.55, `rgba(2, 6, 10, ${0.48 * gameState.fogIntensity})`);
+      grad.addColorStop(1, `rgba(1, 3, 6, ${Math.min(0.92, 0.35 + gameState.fogIntensity * 0.55)})`);
       ctx.fillStyle = grad;
       ctx.fillRect(0, HUD_HEIGHT, W, H - HUD_HEIGHT);
       ctx.restore();
@@ -881,6 +926,39 @@
     audio.init();
     loadLevel(levelIndex);
     setState("playing");
+  });
+
+  // Menu navigation buttons
+  document.getElementById("btn-levels").addEventListener("click", () => setState("levels"));
+  document.getElementById("btn-instructions").addEventListener("click", () => setState("instructions"));
+  document.getElementById("btn-settings").addEventListener("click", () => setState("settings"));
+  document.querySelectorAll("[data-back]").forEach(btn => {
+    btn.addEventListener("click", () => setState(btn.dataset.back));
+  });
+  document.querySelectorAll(".level-card").forEach(card => {
+    card.addEventListener("click", () => {
+      audio.init();
+      totalTime = 0;
+      totalShots = 0;
+      loadLevel(Number(card.dataset.level));
+      setState("playing");
+    });
+  });
+
+  // Settings controls
+  document.getElementById("opt-sfx").addEventListener("change", (e) => {
+    audio.sfxEnabled = e.target.checked;
+  });
+  document.getElementById("opt-music").addEventListener("change", (e) => {
+    audio.init();
+    audio.musicEnabled = e.target.checked;
+    audio.updateMusicGain();
+  });
+  document.getElementById("opt-shake").addEventListener("change", (e) => {
+    gameState.shakeEnabled = e.target.checked;
+  });
+  document.getElementById("opt-fog").addEventListener("input", (e) => {
+    gameState.fogIntensity = Number(e.target.value);
   });
 
   // ---------------------------------------------------------------------------
