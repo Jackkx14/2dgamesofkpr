@@ -305,6 +305,19 @@
     detectedSources: []
   };
 
+  // Wind Gust & Lightweight Token State
+  const wind = {
+    active: false,
+    timer: 5.5,
+    duration: 0,
+    dirX: 1,
+    dirY: 0,
+    strength: 0
+  };
+  let tokens = [];
+  let collectedTokens = 0;
+  let lostTokens = 0;
+
   let heatSources = [];
   let winches = [];
   const tether = {
@@ -425,6 +438,18 @@
     tether.tension = 0;
     tether.snapped = false;
     tether.snapNoticeTimer = 0;
+    // Lightweight salvage tokens affected by wind gusts
+    tokens = [
+      { x: 240, y: 220, vx: 0, vy: 0, r: 9, collected: false, fallen: false, fallScale: 1 },
+      { x: 520, y: 340, vx: 0, vy: 0, r: 9, collected: false, fallen: false, fallScale: 1 },
+      { x: 740, y: 390, vx: 0, vy: 0, r: 9, collected: false, fallen: false, fallScale: 1 }
+    ];
+    collectedTokens = 0;
+    lostTokens = 0;
+    wind.active = false;
+    wind.timer = 5.0;
+    wind.duration = 0;
+    wind.strength = 0;
     ammo = def.ammo;
     maxOxygen = def.oxygenMax;
     oxygen = maxOxygen;
@@ -524,17 +549,76 @@
   function update(dt) {
     // Update animated fog banks
     for (const f of fogBanks) {
-      f.x += f.vx * dt;
-      f.y += f.vy * dt;
+      f.x += (f.vx + (wind.active ? wind.dirX * wind.strength * 0.45 : 0)) * dt;
+      f.y += (f.vy + (wind.active ? wind.dirY * wind.strength * 0.2 : 0)) * dt;
       if (f.x - f.r > W) f.x = -f.r;
+      if (f.x + f.r < 0) f.x = W + f.r;
       if (f.y < HUD_HEIGHT - f.r) f.y = H + f.r;
       if (f.y > H + f.r) f.y = HUD_HEIGHT - f.r;
+    }
+
+    // Wind gust event controller
+    if (state === "playing") {
+      if (!wind.active) {
+        wind.timer -= dt;
+        if (wind.timer <= 0) {
+          wind.active = true;
+          wind.duration = 2.6 + Math.random() * 1.4;
+          wind.dirX = Math.random() < 0.5 ? 1 : -1;
+          wind.dirY = (Math.random() - 0.5) * 0.35;
+          wind.strength = 95 + Math.random() * 55;
+          audio.playTone(95, 0.85, "sawtooth", 0.04, 58);
+        }
+      } else {
+        wind.duration -= dt;
+        if (wind.duration <= 0) {
+          wind.active = false;
+          wind.strength = 0;
+          wind.timer = 6.5 + Math.random() * 4.0;
+        }
+      }
+
+      // Lightweight token physics (pushed by wind, falling detection off dock)
+      const dockMinX = 28, dockMaxX = W - 28, dockMinY = HUD_HEIGHT + 24, dockMaxY = H - 24;
+      for (const tk of tokens) {
+        if (tk.collected) continue;
+        if (tk.fallen) {
+          tk.fallScale = Math.max(0, tk.fallScale - dt * 1.8);
+          continue;
+        }
+        if (wind.active) {
+          tk.vx += wind.dirX * wind.strength * dt * 0.75;
+          tk.vy += wind.dirY * wind.strength * dt * 0.75;
+        }
+        tk.x += tk.vx * dt;
+        tk.y += tk.vy * dt;
+        tk.vx *= 0.94;
+        tk.vy *= 0.94;
+
+        // Pickup detection
+        if (dist(player.x, player.y, tk.x, tk.y) < player.r + tk.r + 4) {
+          tk.collected = true;
+          collectedTokens++;
+          gameState.score += 100;
+          audio.relayHit();
+          spawnParticles(tk.x, tk.y, "#44e0d0", 12, 110);
+          continue;
+        }
+
+        // Falling off dock edge detection
+        if (tk.x < dockMinX || tk.x > dockMaxX || tk.y < dockMinY || tk.y > dockMaxY) {
+          tk.fallen = true;
+          lostTokens++;
+          audio.wallHit();
+          spawnParticles(tk.x, tk.y, "#ffb347", 10, 80);
+        }
+      }
     }
 
     // Update drifting debris
     for (const d of debris) {
       d.y += d.vy * dt;
-      d.x += d.vx * dt;
+      d.x += (d.vx + (wind.active ? wind.dirX * wind.strength * 0.8 : 0)) * dt;
       if (d.y > H) { d.y = HUD_HEIGHT; d.x = Math.random() * W; }
       if (d.x < 0) d.x = W;
       if (d.x > W) d.x = 0;
@@ -929,17 +1013,51 @@
       { x: 850, y: H - 44 }
     ];
     for (const lt of lanterns) {
-      const lg = ctx.createRadialGradient(lt.x, lt.y, 2, lt.x, lt.y, 72);
-      lg.addColorStop(0, "rgba(255, 179, 71, 0.28)");
+      const flicker = 0.78 + Math.sin(nowSec * 11 + lt.x) * 0.14 + Math.cos(nowSec * 23 + lt.y) * 0.08;
+      const lg = ctx.createRadialGradient(lt.x, lt.y, 2, lt.x, lt.y, 74 * flicker);
+      lg.addColorStop(0, `rgba(255, 179, 71, ${0.30 * flicker})`);
       lg.addColorStop(1, "rgba(255, 179, 71, 0)");
       ctx.fillStyle = lg;
       ctx.beginPath();
-      ctx.arc(lt.x, lt.y, 72, 0, Math.PI * 2);
+      ctx.arc(lt.x, lt.y, 74 * flicker, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#ffb347";
       ctx.beginPath();
       ctx.arc(lt.x, lt.y, 4, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Active wind gust streaks
+    if (wind.active) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(180, 230, 240, 0.22)";
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 12; i++) {
+        const wy = HUD_HEIGHT + 40 + ((i * 45 + nowSec * 18) % (H - HUD_HEIGHT - 60));
+        const wx = ((i * 170 + nowSec * 480 * wind.dirX) % W + W) % W;
+        ctx.beginPath();
+        ctx.moveTo(wx, wy);
+        ctx.lineTo(wx + wind.dirX * 58, wy + wind.dirY * 18);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Lightweight salvage tokens
+    for (const tk of tokens) {
+      if (tk.collected || (tk.fallen && tk.fallScale <= 0.02)) continue;
+      ctx.save();
+      ctx.translate(tk.x, tk.y);
+      ctx.scale(tk.fallScale, tk.fallScale);
+      ctx.globalAlpha = tk.fallen ? tk.fallScale : 1;
+      ctx.fillStyle = "#ffb347";
+      ctx.strokeStyle = "#fff1cc";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, tk.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Mooring bollards & coiled rope on left/right edges
