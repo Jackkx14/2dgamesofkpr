@@ -16,8 +16,12 @@
   const hudBoloPct = document.getElementById("hud-bolo-pct");
   const hudBoloBar = document.getElementById("hud-bolo-bar");
   const hudHeatmap = document.getElementById("hud-heatmap");
+  const hudWinch = document.getElementById("hud-winch");
+  const hudWind = document.getElementById("hud-wind");
+  const hudTimer = document.getElementById("hud-timer");
   const hudAmmo = document.getElementById("hud-ammo");
   const hudOxygenBar = document.getElementById("hud-oxygen-bar");
+  const btnPauseHud = document.getElementById("btn-pause-hud");
   const btnMute = document.getElementById("btn-mute");
   const btnRestartHud = document.getElementById("btn-restart-hud");
 
@@ -563,6 +567,17 @@
       const mapped = heatSources.filter(h => h.mapped).length;
       hudHeatmap.textContent = `${mapped} / ${heatSources.length}`;
       hudHeatmap.className = "hud-value " + (mapped === heatSources.length && heatSources.length > 0 ? "cyan" : "amber");
+    }
+    if (hudWinch) {
+      hudWinch.textContent = tether.connected ? "LINKED" : "SNAPPED";
+      hudWinch.className = "hud-value " + (tether.connected ? "cyan" : "red");
+    }
+    if (hudWind) {
+      hudWind.textContent = wind.active ? "GUST!" : "CALM";
+      hudWind.className = "hud-value " + (wind.active ? "amber" : "");
+    }
+    if (hudTimer) {
+      hudTimer.textContent = `${totalTime.toFixed(1)}s`;
     }
   }
 
@@ -1654,6 +1669,11 @@
     setState("playing");
   });
   document.getElementById("btn-pause-menu").addEventListener("click", () => setState("title"));
+
+  btnPauseHud.addEventListener("click", () => {
+    if (state === "playing") setState("paused");
+    else if (state === "paused") setState("playing");
+  });
 
   btnMute.addEventListener("click", () => {
     audio.init();
