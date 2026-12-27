@@ -181,29 +181,39 @@
   const LEVELS = [
     {
       name: "01",
-      oxygenMax: 90,
+      title: "Flooded Airlock",
+      oxygenMax: 95,
       ammo: 7,
+      windEnabled: false,
+      tetherMaxLength: 420,
+      tutorialText: "TUTORIAL: Aim with MOUSE • Press CLICK or [Q] to scan hidden Heat Sources (Map all 3!)",
       player: { x: 110, y: 315 },
       exit: { x: 870, y: 315, r: 24 },
       walls: [
-        // Protective barrier forcing a ricochet for top-right relay
         { x: 520, y: 120, w: 28, h: 170 },
         { x: 300, y: 370, w: 180, h: 24 }
       ],
       deflectors: [
-        // Angled steel plates (normal is auto-computed per side on collision)
         { x1: 680, y1: 88, x2: 790, y2: 148 },
         { x1: 230, y1: 500, x2: 360, y2: 500 }
       ],
       relays: [
         { x: 370, y: 165, r: 16 },
-        { x: 640, y: 205, r: 16 }, // Behind wall — bounce off top-right deflector!
+        { x: 640, y: 205, r: 16 },
         { x: 640, y: 465, r: 16 }
+      ],
+      heatSources: [
+        { x: 255, y: 195 },
+        { x: 485, y: 315 },
+        { x: 740, y: 430 }
       ],
       winches: [
         { x: 110, y: 315 },
-        { x: 480, y: 465 },
-        { x: 820, y: 215 }
+        { x: 590, y: 360 }
+      ],
+      tokens: [
+        { x: 290, y: 260 },
+        { x: 680, y: 350 }
       ],
       lurkers: [
         { x: 455, y: 310, vx: 0, vy: 72, r: 18, minY: 145, maxY: 340 }
@@ -211,14 +221,19 @@
     },
     {
       name: "02",
-      oxygenMax: 85,
+      title: "Reactor Core",
+      oxygenMax: 75,
       ammo: 8,
+      windEnabled: true,
+      tetherMaxLength: 290,
+      tutorialText: null,
       player: { x: 96, y: 470 },
       exit: { x: 870, y: 135, r: 24 },
       walls: [
         { x: 260, y: 200, w: 28, h: 240 },
         { x: 495, y: 60, w: 28, h: 215 },
-        { x: 640, y: 320, w: 28, h: 210 }
+        { x: 640, y: 320, w: 28, h: 210 },
+        { x: 340, y: 375, w: 120, h: 22 }
       ],
       deflectors: [
         { x1: 110, y1: 120, x2: 225, y2: 88 },
@@ -231,10 +246,24 @@
         { x: 585, y: 455, r: 16 },
         { x: 770, y: 255, r: 16 }
       ],
+      heatSources: [
+        { x: 165, y: 175 },
+        { x: 385, y: 145 },
+        { x: 425, y: 455 },
+        { x: 695, y: 190 },
+        { x: 815, y: 430 }
+      ],
       winches: [
         { x: 96, y: 470 },
         { x: 395, y: 245 },
-        { x: 770, y: 450 }
+        { x: 615, y: 295 },
+        { x: 810, y: 345 }
+      ],
+      tokens: [
+        { x: 78, y: 140 },
+        { x: 882, y: 485 },
+        { x: 545, y: 105 },
+        { x: 720, y: 505 }
       ],
       lurkers: [
         { x: 390, y: 355, vx: 0, vy: 95, r: 18, minY: 220, maxY: 465 },
@@ -353,6 +382,18 @@
     } else {
       audio.playTone(720, 0.14, "sine", 0.08, 420);
     }
+    // Complete level automatically once all required heat sources are mapped
+    if (heatSources.length > 0 && heatSources.every(h => h.mapped)) {
+      audio.win();
+      if (levelIndex + 1 < LEVELS.length) {
+        levelClearStats.textContent = `All ${heatSources.length} heat sources mapped!  •  Time: ${totalTime.toFixed(1)}s`;
+        setState("level_clear");
+      } else {
+        winStats.textContent = `All sectors & heat sources secured in ${totalTime.toFixed(1)}s • Score: ${gameState.score}`;
+        setState("win");
+      }
+      return;
+    }
     updateHUD();
   }
 
@@ -416,11 +457,12 @@
     };
     relays = def.relays.map(r => ({ ...r, active: false, pulse: Math.random() * 6 }));
     lurkers = def.lurkers.map(l => ({ ...l, alert: 0, pulse: Math.random() * 6 }));
-    // Hidden heat sources placed near relays & anomalies to map with the bolometer
-    heatSources = def.relays.map((r, i) => ({
+    // Load level-specific hidden heat sources
+    const hsDefs = def.heatSources || def.relays;
+    heatSources = hsDefs.map((hs, i) => ({
       id: i,
-      x: r.x + (i % 2 === 0 ? -42 : 42),
-      y: r.y + (i % 2 === 0 ? 34 : -28),
+      x: hs.x,
+      y: hs.y,
       radius: 26,
       mapped: false,
       intensity: 0
@@ -429,21 +471,20 @@
     bolometer.cooldown = 0;
     bolometer.pulseTimer = 0;
     bolometer.detectedSources = [];
-    // Initialize winch anchor points & tether connection
+    // Initialize winch anchor points & level-specific tether maxLength
     winches = (def.winches || [{ x: def.player.x, y: def.player.y }]).map((w, i) => ({
       id: i, x: w.x, y: w.y, r: 13, damaged: false
     }));
     tether.connected = true;
     tether.activeWinch = winches[0];
+    tether.maxLength = def.tetherMaxLength || 360;
     tether.tension = 0;
     tether.snapped = false;
     tether.snapNoticeTimer = 0;
-    // Lightweight salvage tokens affected by wind gusts
-    tokens = [
-      { x: 240, y: 220, vx: 0, vy: 0, r: 9, collected: false, fallen: false, fallScale: 1 },
-      { x: 520, y: 340, vx: 0, vy: 0, r: 9, collected: false, fallen: false, fallScale: 1 },
-      { x: 740, y: 390, vx: 0, vy: 0, r: 9, collected: false, fallen: false, fallScale: 1 }
-    ];
+    // Level-specific lightweight salvage tokens
+    tokens = (def.tokens || []).map(tk => ({
+      x: tk.x, y: tk.y, vx: 0, vy: 0, r: 9, collected: false, fallen: false, fallScale: 1
+    }));
     collectedTokens = 0;
     lostTokens = 0;
     wind.active = false;
@@ -458,6 +499,18 @@
     particles = [];
     shake = 0;
     hitstop = 0;
+    // Complete level automatically once all required heat sources are mapped
+    if (heatSources.length > 0 && heatSources.every(h => h.mapped)) {
+      audio.win();
+      if (levelIndex + 1 < LEVELS.length) {
+        levelClearStats.textContent = `All ${heatSources.length} heat sources mapped!  •  Time: ${totalTime.toFixed(1)}s`;
+        setState("level_clear");
+      } else {
+        winStats.textContent = `All sectors & heat sources secured in ${totalTime.toFixed(1)}s • Score: ${gameState.score}`;
+        setState("win");
+      }
+      return;
+    }
     updateHUD();
   }
 
@@ -533,6 +586,18 @@
     player.animState = "firing";
     audio.fireHarpoon();
     spawnParticles(harpoon.x, harpoon.y, "#44e0d0", 8, 90);
+    // Complete level automatically once all required heat sources are mapped
+    if (heatSources.length > 0 && heatSources.every(h => h.mapped)) {
+      audio.win();
+      if (levelIndex + 1 < LEVELS.length) {
+        levelClearStats.textContent = `All ${heatSources.length} heat sources mapped!  •  Time: ${totalTime.toFixed(1)}s`;
+        setState("level_clear");
+      } else {
+        winStats.textContent = `All sectors & heat sources secured in ${totalTime.toFixed(1)}s • Score: ${gameState.score}`;
+        setState("win");
+      }
+      return;
+    }
     updateHUD();
   }
 
@@ -557,25 +622,30 @@
       if (f.y > H + f.r) f.y = HUD_HEIGHT - f.r;
     }
 
-    // Wind gust event controller
+    // Wind gust event controller (active on wind-enabled levels like Sector 02)
     if (state === "playing") {
-      if (!wind.active) {
-        wind.timer -= dt;
-        if (wind.timer <= 0) {
-          wind.active = true;
-          wind.duration = 2.6 + Math.random() * 1.4;
-          wind.dirX = Math.random() < 0.5 ? 1 : -1;
-          wind.dirY = (Math.random() - 0.5) * 0.35;
-          wind.strength = 95 + Math.random() * 55;
-          audio.playTone(95, 0.85, "sawtooth", 0.04, 58);
+      if (level && level.windEnabled) {
+        if (!wind.active) {
+          wind.timer -= dt;
+          if (wind.timer <= 0) {
+            wind.active = true;
+            wind.duration = 2.6 + Math.random() * 1.4;
+            wind.dirX = Math.random() < 0.5 ? 1 : -1;
+            wind.dirY = (Math.random() - 0.5) * 0.35;
+            wind.strength = 95 + Math.random() * 55;
+            audio.playTone(95, 0.85, "sawtooth", 0.04, 58);
+          }
+        } else {
+          wind.duration -= dt;
+          if (wind.duration <= 0) {
+            wind.active = false;
+            wind.strength = 0;
+            wind.timer = 6.5 + Math.random() * 4.0;
+          }
         }
       } else {
-        wind.duration -= dt;
-        if (wind.duration <= 0) {
-          wind.active = false;
-          wind.strength = 0;
-          wind.timer = 6.5 + Math.random() * 4.0;
-        }
+        wind.active = false;
+        wind.strength = 0;
       }
 
       // Lightweight token physics (pushed by wind, falling detection off dock)
@@ -898,6 +968,18 @@
     }
 
     if (shake > 0) shake = Math.max(0, shake - dt * 28);
+    // Complete level automatically once all required heat sources are mapped
+    if (heatSources.length > 0 && heatSources.every(h => h.mapped)) {
+      audio.win();
+      if (levelIndex + 1 < LEVELS.length) {
+        levelClearStats.textContent = `All ${heatSources.length} heat sources mapped!  •  Time: ${totalTime.toFixed(1)}s`;
+        setState("level_clear");
+      } else {
+        winStats.textContent = `All sectors & heat sources secured in ${totalTime.toFixed(1)}s • Score: ${gameState.score}`;
+        setState("win");
+      }
+      return;
+    }
     updateHUD();
   }
 
@@ -1280,6 +1362,21 @@
         ctx.beginPath();
         ctx.arc(0, 0, rNow, -Math.PI * 0.42, Math.PI * 0.42);
         ctx.stroke();
+        ctx.restore();
+      }
+
+      // Guided sensor tutorial banner on Level 01
+      if (state === "playing" && level.tutorialText) {
+        ctx.save();
+        ctx.fillStyle = "rgba(4, 14, 22, 0.78)";
+        ctx.fillRect(W / 2 - 285, HUD_HEIGHT + 8, 570, 22);
+        ctx.strokeStyle = "rgba(68, 224, 208, 0.45)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(W / 2 - 285, HUD_HEIGHT + 8, 570, 22);
+        ctx.font = "bold 11px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#44e0d0";
+        ctx.fillText(level.tutorialText, W / 2, HUD_HEIGHT + 23);
         ctx.restore();
       }
 
