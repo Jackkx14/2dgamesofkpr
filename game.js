@@ -700,19 +700,142 @@
       ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
     }
 
-    // Deep-sea industrial background
-    ctx.fillStyle = "#061017";
-    ctx.fillRect(0, 0, W, H);
+    // Deep twilight Sky-Whale storm background gradient
+    const skyGrad = ctx.createLinearGradient(0, HUD_HEIGHT, 0, H);
+    skyGrad.addColorStop(0, "#050b14");
+    skyGrad.addColorStop(0.55, "#0a1724");
+    skyGrad.addColorStop(1, "#04090f");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, HUD_HEIGHT, W, H - HUD_HEIGHT);
 
-    // Subtle bulkhead floor grid
-    ctx.strokeStyle = "rgba(68, 224, 208, 0.05)";
-    ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += 40) {
-      ctx.beginPath(); ctx.moveTo(x, HUD_HEIGHT); ctx.lineTo(x, H); ctx.stroke();
+    // Distant drifting background clouds (parallax silhouettes)
+    const nowSec = performance.now() / 1000;
+    ctx.save();
+    for (let i = 0; i < 6; i++) {
+      const cx = ((i * 210 + nowSec * (8 + i * 2)) % (W + 260)) - 130;
+      const cy = HUD_HEIGHT + 90 + (i % 3) * 145;
+      ctx.fillStyle = "rgba(18, 36, 52, 0.38)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 110 + (i % 2) * 35, 36, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx - 48, cy + 12, 62, 24, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 52, cy + 10, 68, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
-    for (let y = HUD_HEIGHT; y < H; y += 40) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    ctx.restore();
+
+    // Floating cloud platforms beneath the sky-whale dock
+    const cloudBob = Math.sin(nowSec * 0.9) * 4;
+    const dockCloudSpots = [
+      { x: 135, y: 315 + cloudBob, rx: 120, ry: 55 },
+      { x: 480, y: 300 - cloudBob * 0.7, rx: 220, ry: 72 },
+      { x: 830, y: 290 + cloudBob * 0.8, rx: 135, ry: 58 }
+    ];
+    for (const c of dockCloudSpots) {
+      const cg = ctx.createRadialGradient(c.x, c.y - 10, 12, c.x, c.y, c.rx);
+      cg.addColorStop(0, "rgba(72, 108, 128, 0.32)");
+      cg.addColorStop(1, "rgba(10, 22, 32, 0)");
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
+
+    // Wooden sky-whale dock deck & planks
+    const dockX = 28;
+    const dockY = HUD_HEIGHT + 24;
+    const dockW = W - 56;
+    const dockH = H - HUD_HEIGHT - 48;
+    ctx.fillStyle = "#1a1410";
+    ctx.fillRect(dockX, dockY, dockW, dockH);
+    ctx.strokeStyle = "#3d2c20";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(dockX, dockY, dockW, dockH);
+
+    // Timber plank seams & iron rivets
+    ctx.strokeStyle = "rgba(8, 6, 4, 0.65)";
+    ctx.lineWidth = 1.5;
+    for (let py = dockY + 26; py < dockY + dockH; py += 26) {
+      ctx.beginPath();
+      ctx.moveTo(dockX, py);
+      ctx.lineTo(dockX + dockW, py);
+      ctx.stroke();
+      // Subtle iron rivets
+      ctx.fillStyle = "rgba(110, 125, 132, 0.3)";
+      for (let rx = dockX + 60; rx < dockX + dockW; rx += 140) {
+        ctx.fillRect(rx, py - 5, 3, 3);
+      }
+    }
+
+    // Industrial machinery: rotating gear wheels on dock corners
+    const gears = [
+      { x: 64, y: HUD_HEIGHT + 58, r: 22, speed: 0.45 },
+      { x: W - 64, y: H - 56, r: 26, speed: -0.35 }
+    ];
+    for (const g of gears) {
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      ctx.rotate(nowSec * g.speed);
+      ctx.strokeStyle = "#4c5f68";
+      ctx.fillStyle = "#1c282e";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, g.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      for (let t = 0; t < 8; t++) {
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = "#4c5f68";
+        ctx.fillRect(-3.5, -g.r - 5, 7, 7);
+      }
+      ctx.fillStyle = "#0f171b";
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Decorative environmental objects: coiled ropes, mooring bollards & warm lanterns
+    const lanterns = [
+      { x: 110, y: HUD_HEIGHT + 44 },
+      { x: 480, y: HUD_HEIGHT + 44 },
+      { x: 850, y: HUD_HEIGHT + 44 },
+      { x: 110, y: H - 44 },
+      { x: 850, y: H - 44 }
+    ];
+    for (const lt of lanterns) {
+      const lg = ctx.createRadialGradient(lt.x, lt.y, 2, lt.x, lt.y, 72);
+      lg.addColorStop(0, "rgba(255, 179, 71, 0.28)");
+      lg.addColorStop(1, "rgba(255, 179, 71, 0)");
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.arc(lt.x, lt.y, 72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffb347";
+      ctx.beginPath();
+      ctx.arc(lt.x, lt.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Mooring bollards & coiled rope on left/right edges
+    const bollards = [
+      { x: 44, y: 210 }, { x: 44, y: 410 },
+      { x: W - 44, y: 210 }, { x: W - 44, y: 410 }
+    ];
+    for (const b of bollards) {
+      ctx.fillStyle = "#2f3d44";
+      ctx.strokeStyle = "#6c818c";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "#8a6d4b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(82, H - 56, 12, 0, Math.PI * 2);
+    ctx.arc(82, H - 56, 7, 0, Math.PI * 2);
+    ctx.stroke();
 
     // Animated background fog clouds
     for (const f of fogBanks) {
@@ -733,13 +856,22 @@
     }
 
     if (level) {
-      // Walls
+      // Industrial machinery crates & bulkhead walls (with collision)
       for (const w of level.walls) {
-        ctx.fillStyle = "#10202b";
+        ctx.fillStyle = "#211d1a";
         ctx.fillRect(w.x, w.y, w.w, w.h);
-        ctx.strokeStyle = "#2b4d63";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#5c4a38";
+        ctx.lineWidth = 2.5;
         ctx.strokeRect(w.x, w.y, w.w, w.h);
+        // Diagonal steel cross-bracing
+        ctx.strokeStyle = "rgba(92, 114, 126, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(w.x + 4, w.y + 4);
+        ctx.lineTo(w.x + w.w - 4, w.y + w.h - 4);
+        ctx.moveTo(w.x + w.w - 4, w.y + 4);
+        ctx.lineTo(w.x + 4, w.y + w.h - 4);
+        ctx.stroke();
       }
 
       // Steel deflector plates
