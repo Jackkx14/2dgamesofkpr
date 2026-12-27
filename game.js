@@ -15,6 +15,7 @@
   const hudRelays = document.getElementById("hud-relays");
   const hudBoloPct = document.getElementById("hud-bolo-pct");
   const hudBoloBar = document.getElementById("hud-bolo-bar");
+  const hudHeatmap = document.getElementById("hud-heatmap");
   const hudAmmo = document.getElementById("hud-ammo");
   const hudOxygenBar = document.getElementById("hud-oxygen-bar");
   const btnMute = document.getElementById("btn-mute");
@@ -283,6 +284,55 @@
   };
 
   // ---------------------------------------------------------------------------
+  // Bolometer Radiant Sensor (Core Feature)
+  // ---------------------------------------------------------------------------
+  const bolometer = {
+    active: false,
+    angle: 0,
+    range: 250,
+    cooldown: 0,
+    pulseTimer: 0,
+    detectedSources: []
+  };
+
+  let heatSources = [];
+
+  function scanHeatSources() {
+    let foundNew = false;
+    for (const hs of heatSources) {
+      const d = dist(player.x, player.y, hs.x, hs.y);
+      if (d <= bolometer.range) {
+        const angTo = Math.atan2(hs.y - player.y, hs.x - player.x);
+        const diff = Math.abs(Math.atan2(Math.sin(angTo - bolometer.angle), Math.cos(angTo - bolometer.angle)));
+        if (diff <= Math.PI * 0.42 || d < 85) {
+          hs.intensity = Math.max(hs.intensity, Math.max(0.35, 1 - d / bolometer.range));
+          if (!hs.mapped) {
+            hs.mapped = true;
+            bolometer.detectedSources.push(hs);
+            foundNew = true;
+            spawnParticles(hs.x, hs.y, "#ff6b4a", 18, 130);
+          }
+        }
+      }
+    }
+    if (foundNew) {
+      audio.relayHit();
+      shake = 4;
+    } else {
+      audio.playTone(720, 0.14, "sine", 0.08, 420);
+    }
+    updateHUD();
+  }
+
+  function activateBolometer() {
+    if (state !== "playing" || bolometer.cooldown > 0) return;
+    bolometer.active = true;
+    bolometer.pulseTimer = 0.45;
+    scanHeatSources();
+    bolometer.cooldown = 60;
+  }
+
+  // ---------------------------------------------------------------------------
   // Game State
   // ---------------------------------------------------------------------------
   let state = "loading"; // loading | title | playing | level_clear | win | lose
@@ -334,6 +384,19 @@
     };
     relays = def.relays.map(r => ({ ...r, active: false, pulse: Math.random() * 6 }));
     lurkers = def.lurkers.map(l => ({ ...l, alert: 0, pulse: Math.random() * 6 }));
+    // Hidden heat sources placed near relays & anomalies to map with the bolometer
+    heatSources = def.relays.map((r, i) => ({
+      id: i,
+      x: r.x + (i % 2 === 0 ? -42 : 42),
+      y: r.y + (i % 2 === 0 ? 34 : -28),
+      radius: 26,
+      mapped: false,
+      intensity: 0
+    }));
+    bolometer.active = false;
+    bolometer.cooldown = 0;
+    bolometer.pulseTimer = 0;
+    bolometer.detectedSources = [];
     ammo = def.ammo;
     maxOxygen = def.oxygenMax;
     oxygen = maxOxygen;
@@ -388,8 +451,13 @@
     const oxPct = Math.max(0, (oxygen / maxOxygen) * 100);
     hudOxygenBar.style.width = `${oxPct}%`;
     const boloPct = Math.round(bolometerStrength * 100);
-    hudBoloPct.textContent = `${boloPct}%`;
+    hudBoloPct.textContent = bolometer.cooldown > 0 ? `CD ${Math.ceil(bolometer.cooldown)}` : `${boloPct}%`;
     hudBoloBar.style.width = `${boloPct}%`;
+    if (hudHeatmap) {
+      const mapped = heatSources.filter(h => h.mapped).length;
+      hudHeatmap.textContent = `${mapped} / ${heatSources.length}`;
+      hudHeatmap.className = "hud-value " + (mapped === heatSources.length && heatSources.length > 0 ? "cyan" : "amber");
+    }
   }
 
   function fireHarpoon() {
@@ -504,6 +572,14 @@
 
     // Aim angle
     player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    bolometer.angle = player.angle;
+
+    // Bolometer cooldown & pulse decay
+    if (bolometer.cooldown > 0) bolometer.cooldown = Math.max(0, bolometer.cooldown - dt * 60);
+    if (bolometer.pulseTimer > 0) {
+      bolometer.pulseTimer = Math.max(0, bolometer.pulseTimer - dt);
+      if (bolometer.pulseTimer === 0) bolometer.active = false;
+    }
 
     // Bolometer thermal scanning along aim ray
     const dirX = Math.cos(player.angle);
@@ -947,6 +1023,48 @@
         ctx.restore();
       }
 
+      // Hidden & mapped heat sources (heat intensity visualization)
+      for (const hs of heatSources) {
+        if (hs.mapped || hs.intensity > 0.05) {
+          const pulse = 0.85 + Math.sin(nowSec * 5 + hs.id) * 0.15;
+          const rGlow = hs.radius * (1.2 + hs.intensity) * pulse;
+          const hg = ctx.createRadialGradient(hs.x, hs.y, 2, hs.x, hs.y, rGlow);
+          hg.addColorStop(0, "rgba(255, 71, 87, 0.72)");
+          hg.addColorStop(0.5, "rgba(255, 179, 71, 0.35)");
+          hg.addColorStop(1, "rgba(255, 179, 71, 0)");
+          ctx.fillStyle = hg;
+          ctx.beginPath();
+          ctx.arc(hs.x, hs.y, rGlow, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255, 179, 71, 0.8)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(hs.x, hs.y, hs.radius * 0.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      // Bolometer radiant scan cone & expanding pulse ring
+      if (bolometer.active && bolometer.pulseTimer > 0) {
+        const progress = 1 - bolometer.pulseTimer / 0.45;
+        const rNow = bolometer.range * progress;
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.rotate(bolometer.angle);
+        ctx.fillStyle = `rgba(68, 224, 208, ${0.18 * (1 - progress)})`;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, rNow, -Math.PI * 0.42, Math.PI * 0.42);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255, 179, 71, ${0.75 * (1 - progress)})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, rNow, -Math.PI * 0.42, Math.PI * 0.42);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Bolometer laser/aim guide
       if (state === "playing" && !harpoon) {
         ctx.save();
@@ -1106,7 +1224,8 @@
     input.mouse.down = true;
     audio.init();
     updateMouse(e);
-    fireHarpoon();
+    activateBolometer();
+    if (e.button === 0) fireHarpoon();
   });
   window.addEventListener("mouseup", () => {
     input.mouse.down = false;
@@ -1148,6 +1267,9 @@
     } else if (e.code === "KeyE") {
       audio.init();
       interactNearest();
+    } else if (e.code === "KeyQ") {
+      audio.init();
+      activateBolometer();
     } else if (e.code === "Space") {
       e.preventDefault();
       audio.init();
