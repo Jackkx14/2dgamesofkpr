@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G0739: Harpoon Bolometer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas" width="960" height="580"></canvas>
+    <div class="crt-overlay" aria-hidden="true"></div>
+
+    <!-- Top Diegetic HUD -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-group">
+        <div class="hud-label">SECTOR</div>
+        <div id="hud-sector" class="hud-value">01 / 02</div>
+      </div>
+
+      <div class="hud-group">
+        <div class="hud-label">RELAYS</div>
+        <div id="hud-relays" class="hud-value amber">0 / 3</div>
+      </div>
+
+      <div class="hud-group bolometer-group">
+        <div class="hud-label">BOLOMETER <span id="hud-bolo-pct">0%</span></div>
+        <div class="bar-track">
+          <div id="hud-bolo-bar" class="bar-fill thermal"></div>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <div class="hud-label">HARPOONS</div>
+        <div id="hud-ammo" class="hud-value cyan">6</div>
+      </div>
+
+      <div class="hud-group">
+        <div class="hud-label">OXYGEN</div>
+        <div class="bar-track small">
+          <div id="hud-oxygen-bar" class="bar-fill oxygen"></div>
+        </div>
+      </div>
+
+      <button id="btn-mute" class="icon-btn" title="Toggle Audio (M)">🔊</button>
+      <button id="btn-restart-hud" class="icon-btn" title="Restart Sector (R)">↻</button>
+    </div>
+
+    <!-- Loading Screen Overlay -->
+    <div id="screen-loading" class="overlay">
+      <div class="panel">
+        <div class="code-tag cyan">G0739 // BOOT SEQUENCE</div>
+        <h2 class="overlay-title">INITIALIZING SYSTEMS</h2>
+        <div class="loader-track">
+          <div id="loader-bar" class="loader-fill"></div>
+        </div>
+        <p id="loader-status" class="subtitle loader-status">Calibrating bolometer sensors...</p>
+      </div>
+    </div>
+
+    <!-- Title Screen Overlay -->
+    <div id="screen-title" class="overlay hidden">
+      <div class="panel">
+        <div class="code-tag">G0739 // SALVAGE PROTOCOL</div>
+        <h1 class="game-title">HARPOON<br /><span>BOLOMETER</span></h1>
+        <p class="subtitle">
+          Sweep the darkness with your thermal bolometer. Ricochet harpoons off
+          steel plates to energize the bulkhead relays—and stay out of the
+          lurkers' sightlines.
+        </p>
+        <div class="controls-grid">
+          <div><kbd>MOUSE</kbd> Aim &amp; Scan</div>
+          <div><kbd>CLICK</kbd> / <kbd>SPACE</kbd> Fire Harpoon</div>
+          <div><kbd>R</kbd> Restart Sector</div>
+          <div><kbd>M</kbd> Mute Audio</div>
+        </div>
+        <button id="btn-start" class="btn-primary">INITIATE DIVE</button>
+      </div>
+    </div>
+
+    <!-- Level Complete Overlay -->
+    <div id="screen-level-clear" class="overlay hidden">
+      <div class="panel">
+        <div class="code-tag cyan">BULKHEAD UNSEALED</div>
+        <h2 class="overlay-title">SECTOR 01 CLEARED</h2>
+        <p id="level-clear-stats" class="subtitle"></p>
+        <button id="btn-next-level" class="btn-primary">DESCEND TO SECTOR 02</button>
+      </div>
+    </div>
+
+    <!-- Victory Overlay -->
+    <div id="screen-win" class="overlay hidden">
+      <div class="panel">
+        <div class="code-tag cyan">CONTAINMENT RESTORED</div>
+        <h2 class="overlay-title">EXTRACTION COMPLETE</h2>
+        <p id="win-stats" class="subtitle"></p>
+        <button id="btn-play-again" class="btn-primary">REPLAY PROTOCOL</button>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="screen-lose" class="overlay hidden">
+      <div class="panel danger">
+        <div class="code-tag red">SIGNAL LOST</div>
+        <h2 class="overlay-title">DIVER TERMINATED</h2>
+        <p id="lose-reason" class="subtitle">Hull breach detected.</p>
+        <button id="btn-retry" class="btn-danger">RETRY SECTOR</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
