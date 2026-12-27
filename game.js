@@ -200,6 +200,11 @@
         { x: 640, y: 205, r: 16 }, // Behind wall — bounce off top-right deflector!
         { x: 640, y: 465, r: 16 }
       ],
+      winches: [
+        { x: 110, y: 315 },
+        { x: 480, y: 465 },
+        { x: 820, y: 215 }
+      ],
       lurkers: [
         { x: 455, y: 310, vx: 0, vy: 72, r: 18, minY: 145, maxY: 340 }
       ]
@@ -225,6 +230,11 @@
         { x: 395, y: 150, r: 16 },
         { x: 585, y: 455, r: 16 },
         { x: 770, y: 255, r: 16 }
+      ],
+      winches: [
+        { x: 96, y: 470 },
+        { x: 395, y: 245 },
+        { x: 770, y: 450 }
       ],
       lurkers: [
         { x: 390, y: 355, vx: 0, vy: 95, r: 18, minY: 220, maxY: 465 },
@@ -296,6 +306,15 @@
   };
 
   let heatSources = [];
+  let winches = [];
+  const tether = {
+    connected: true,
+    activeWinch: null,
+    maxLength: 360,
+    tension: 0,
+    snapped: false,
+    snapNoticeTimer: 0
+  };
 
   function scanHeatSources() {
     let foundNew = false;
@@ -397,6 +416,15 @@
     bolometer.cooldown = 0;
     bolometer.pulseTimer = 0;
     bolometer.detectedSources = [];
+    // Initialize winch anchor points & tether connection
+    winches = (def.winches || [{ x: def.player.x, y: def.player.y }]).map((w, i) => ({
+      id: i, x: w.x, y: w.y, r: 13, damaged: false
+    }));
+    tether.connected = true;
+    tether.activeWinch = winches[0];
+    tether.tension = 0;
+    tether.snapped = false;
+    tether.snapNoticeTimer = 0;
     ammo = def.ammo;
     maxOxygen = def.oxygenMax;
     oxygen = maxOxygen;
@@ -579,6 +607,28 @@
     if (bolometer.pulseTimer > 0) {
       bolometer.pulseTimer = Math.max(0, bolometer.pulseTimer - dt);
       if (bolometer.pulseTimer === 0) bolometer.active = false;
+    }
+
+    // Tether cable tension & snapping event
+    if (tether.connected && tether.activeWinch) {
+      const cableDist = dist(player.x, player.y, tether.activeWinch.x, tether.activeWinch.y);
+      tether.tension = Math.min(1, cableDist / tether.maxLength);
+      if (cableDist >= tether.maxLength) {
+        // Cable snapped! Player must reposition sensor to another available winch node.
+        tether.connected = false;
+        tether.snapped = true;
+        tether.activeWinch.damaged = true;
+        tether.snapNoticeTimer = 3.2;
+        audio.lurkerAlert();
+        shake = 9;
+        spawnParticles(
+          (player.x + tether.activeWinch.x) / 2,
+          (player.y + tether.activeWinch.y) / 2,
+          "#ffb347", 24, 210
+        );
+      }
+    } else if (tether.snapNoticeTimer > 0) {
+      tether.snapNoticeTimer = Math.max(0, tether.snapNoticeTimer - dt);
     }
 
     // Bolometer thermal scanning along aim ray
@@ -1023,6 +1073,56 @@
         ctx.restore();
       }
 
+      // Winch anchor points & sensor tether cable
+      for (const wn of winches) {
+        const isCurrent = tether.connected && tether.activeWinch === wn;
+        const wColor = wn.damaged ? "#ff4757" : (isCurrent ? "#44e0d0" : "#ffb347");
+        ctx.save();
+        ctx.fillStyle = "#1a2329";
+        ctx.strokeStyle = wColor;
+        ctx.lineWidth = isCurrent ? 3 : 2;
+        ctx.beginPath();
+        ctx.arc(wn.x, wn.y, wn.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = wColor;
+        ctx.beginPath();
+        ctx.arc(wn.x, wn.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+        if (!tether.connected && !wn.damaged && state === "playing" && dist(player.x, player.y, wn.x, wn.y) < 68) {
+          ctx.font = "bold 10px Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#44e0d0";
+          ctx.fillText("[E] RECONNECT", wn.x, wn.y - 20);
+        }
+        ctx.restore();
+      }
+
+      if (tether.connected && tether.activeWinch) {
+        const ax = tether.activeWinch.x;
+        const ay = tether.activeWinch.y;
+        const sag = (1 - tether.tension) * 28;
+        const jitter = tether.tension > 0.72 ? (Math.random() - 0.5) * 4 : 0;
+        const midX = (ax + player.x) / 2 + jitter;
+        const midY = (ay + player.y) / 2 + sag + jitter;
+        const tColor = tether.tension > 0.8 ? "#ff4757" : (tether.tension > 0.55 ? "#ffb347" : "#44e0d0");
+        ctx.save();
+        ctx.strokeStyle = tColor;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.quadraticCurveTo(midX, midY, player.x, player.y);
+        ctx.stroke();
+        ctx.restore();
+      } else if (tether.snapped && state === "playing") {
+        ctx.save();
+        ctx.font = "bold 12px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ff4757";
+        ctx.fillText("TETHER SNAPPED — RECONNECT AT AN AVAILABLE WINCH [E]", W / 2, HUD_HEIGHT + 22);
+        ctx.restore();
+      }
+
       // Hidden & mapped heat sources (heat intensity visualization)
       for (const hs of heatSources) {
         if (hs.mapped || hs.intensity > 0.05) {
@@ -1233,6 +1333,20 @@
 
   function interactNearest() {
     if (state !== "playing") return;
+    // Reconnect sensor tether to an available winch node when snapped
+    if (!tether.connected) {
+      for (const wn of winches) {
+        if (!wn.damaged && dist(player.x, player.y, wn.x, wn.y) < 68) {
+          tether.connected = true;
+          tether.snapped = false;
+          tether.activeWinch = wn;
+          tether.tension = 0;
+          audio.gateUnlock();
+          spawnParticles(wn.x, wn.y, "#44e0d0", 16, 130);
+          return;
+        }
+      }
+    }
     for (const r of relays) {
       if (!r.active && dist(player.x, player.y, r.x, r.y) < 58) {
         r.active = true;
