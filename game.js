@@ -27,6 +27,7 @@
   const screenLevels = document.getElementById("screen-levels");
   const screenInstructions = document.getElementById("screen-instructions");
   const screenSettings = document.getElementById("screen-settings");
+  const screenPause = document.getElementById("screen-pause");
   const screenLevelClear = document.getElementById("screen-level-clear");
   const screenWin = document.getElementById("screen-win");
   const screenLose = document.getElementById("screen-lose");
@@ -321,7 +322,16 @@
     levelIndex = idx;
     const def = LEVELS[idx];
     level = def;
-    player = { x: def.player.x, y: def.player.y, angle: 0, r: 16 };
+    player = {
+      x: def.player.x,
+      y: def.player.y,
+      angle: 0,
+      r: 16,
+      speed: 195,
+      animState: "idle", // idle | walking | firing
+      animTime: 0,
+      recoil: 0
+    };
     relays = def.relays.map(r => ({ ...r, active: false, pulse: Math.random() * 6 }));
     lurkers = def.lurkers.map(l => ({ ...l, alert: 0, pulse: Math.random() * 6 }));
     ammo = def.ammo;
@@ -338,11 +348,13 @@
   function setState(newState) {
     state = newState;
     gameState.mode = newState;
+    gameState.isPaused = (newState === "paused");
     screenLoading.classList.toggle("hidden", state !== "loading");
     screenTitle.classList.toggle("hidden", state !== "title");
     screenLevels.classList.toggle("hidden", state !== "levels");
     screenInstructions.classList.toggle("hidden", state !== "instructions");
     screenSettings.classList.toggle("hidden", state !== "settings");
+    screenPause.classList.toggle("hidden", state !== "paused");
     screenLevelClear.classList.toggle("hidden", state !== "level_clear");
     screenWin.classList.toggle("hidden", state !== "win");
     screenLose.classList.toggle("hidden", state !== "lose");
@@ -396,6 +408,8 @@
       returning: false
     };
     shake = 4;
+    player.recoil = 1.0;
+    player.animState = "firing";
     audio.fireHarpoon();
     spawnParticles(harpoon.x, harpoon.y, "#44e0d0", 8, 90);
     updateHUD();
@@ -445,6 +459,48 @@
       failLevel("Oxygen depleted. The abyss claimed you.");
       return;
     }
+
+    // Player movement (W / 1 = forward/up, S = back/down, A = left, D = right)
+    let moveX = 0;
+    let moveY = 0;
+    if (input.keys["KeyW"] || input.keys["Digit1"] || input.keys["ArrowUp"]) moveY -= 1;
+    if (input.keys["KeyS"] || input.keys["ArrowDown"]) moveY += 1;
+    if (input.keys["KeyA"] || input.keys["ArrowLeft"]) moveX -= 1;
+    if (input.keys["KeyD"] || input.keys["ArrowRight"]) moveX += 1;
+
+    const moving = moveX !== 0 || moveY !== 0;
+    if (moving) {
+      const len = Math.hypot(moveX, moveY) || 1;
+      player.x += (moveX / len) * player.speed * dt;
+      player.y += (moveY / len) * player.speed * dt;
+    }
+
+    // Platform boundaries clamping
+    player.x = Math.max(14 + player.r, Math.min(W - 14 - player.r, player.x));
+    player.y = Math.max(HUD_HEIGHT + 12 + player.r, Math.min(H - 14 - player.r, player.y));
+
+    // Circle vs AABB wall collision resolution (smooth wall sliding)
+    for (const w of level.walls) {
+      const closestX = Math.max(w.x, Math.min(player.x, w.x + w.w));
+      const closestY = Math.max(w.y, Math.min(player.y, w.y + w.h));
+      const dx = player.x - closestX;
+      const dy = player.y - closestY;
+      const d = Math.hypot(dx, dy);
+      if (d < player.r && d > 0.0001) {
+        const push = player.r - d;
+        player.x += (dx / d) * push;
+        player.y += (dy / d) * push;
+      }
+    }
+
+    // Animation state machine
+    if (player.recoil > 0) {
+      player.recoil = Math.max(0, player.recoil - dt * 5);
+      player.animState = "firing";
+    } else {
+      player.animState = moving ? "walking" : "idle";
+    }
+    player.animTime += dt * (moving ? 9.5 : 2.6);
 
     // Aim angle
     player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
@@ -796,18 +852,74 @@
         ctx.restore();
       }
 
-      // Player diver unit
+      // Player diver sprite (animated idle / walking / firing states)
       ctx.save();
       ctx.translate(player.x, player.y);
       ctx.rotate(player.angle);
+      const isWalking = player.animState === "walking";
+      const stride = isWalking ? Math.sin(player.animTime) * 5.5 : 0;
+      const bob = player.animState === "idle" ? 1 + Math.sin(player.animTime) * 0.035 : 1;
+      const recoilOffset = player.recoil * 5;
+      ctx.scale(bob, bob);
+
+      // Animated boots/fins
+      ctx.fillStyle = "#0e1d26";
+      ctx.strokeStyle = "#2b4d63";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-8 + stride, -15, 11, 7, 3);
+      ctx.roundRect(-8 - stride, 8, 11, 7, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Rear oxygen tank
+      ctx.fillStyle = "#ffb347";
+      ctx.strokeStyle = "#6e4612";
+      ctx.beginPath();
+      ctx.roundRect(-18, -9, 9, 18, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Suit torso & shoulders
       ctx.fillStyle = "#162d38";
       ctx.strokeStyle = "#44e0d0";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      // Harpoon launcher barrel
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, player.r - 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Helmet glass visor
+      ctx.fillStyle = "rgba(68, 224, 208, 0.55)";
+      ctx.beginPath();
+      ctx.arc(6, 0, 5.5, -Math.PI * 0.55, Math.PI * 0.55);
+      ctx.fill();
+
+      // Harpoon launcher barrel with recoil
       ctx.fillStyle = "#8aa9b5";
-      ctx.fillRect(6, -3.5, 18, 7);
+      ctx.fillRect(6 - recoilOffset, -3.5, 18, 7);
+      ctx.fillStyle = "#44e0d0";
+      ctx.fillRect(21 - recoilOffset, -2, 3, 4);
       ctx.restore();
+
+      // Contextual [E] interact prompt for nearby relay or unlocked exit
+      if (state === "playing") {
+        let promptTarget = null;
+        for (const r of relays) {
+          if (!r.active && dist(player.x, player.y, r.x, r.y) < 58) promptTarget = r;
+        }
+        if (gateUnlocked && dist(player.x, player.y, level.exit.x, level.exit.y) < 64) {
+          promptTarget = level.exit;
+        }
+        if (promptTarget) {
+          ctx.save();
+          ctx.font = "bold 11px Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#44e0d0";
+          ctx.fillText("[E] INTERACT", promptTarget.x, promptTarget.y - promptTarget.r - 12);
+          ctx.restore();
+        }
+      }
 
       // Particles
       for (const p of particles) {
@@ -868,14 +980,48 @@
     input.mouse.down = false;
   });
 
+  function interactNearest() {
+    if (state !== "playing") return;
+    for (const r of relays) {
+      if (!r.active && dist(player.x, player.y, r.x, r.y) < 58) {
+        r.active = true;
+        audio.relayHit();
+        spawnParticles(r.x, r.y, "#ffb347", 20, 180);
+        if (relays.every(rl => rl.active)) {
+          gateUnlocked = true;
+          audio.gateUnlock();
+          spawnParticles(level.exit.x, level.exit.y, "#44e0d0", 28, 220);
+        }
+        updateHUD();
+        return;
+      }
+    }
+    if (gateUnlocked && dist(player.x, player.y, level.exit.x, level.exit.y) < 64) {
+      audio.win();
+      if (levelIndex + 1 < LEVELS.length) {
+        levelClearStats.textContent = `Time: ${totalTime.toFixed(1)}s  •  Shots Fired: ${totalShots}`;
+        setState("level_clear");
+      } else {
+        winStats.textContent = `All sectors secured in ${totalTime.toFixed(1)}s with ${totalShots} harpoons fired.`;
+        setState("win");
+      }
+    }
+  }
+
   window.addEventListener("keydown", (e) => {
     input.keys[e.code] = true;
-    if (e.code === "Space") {
+    if (e.code === "Escape") {
+      if (state === "playing") setState("paused");
+      else if (state === "paused") setState("playing");
+    } else if (e.code === "KeyE") {
+      audio.init();
+      interactNearest();
+    } else if (e.code === "Space") {
       e.preventDefault();
       audio.init();
       fireHarpoon();
     } else if (e.key === "r" || e.key === "R") {
-      if (state === "playing" || state === "lose") {
+      if (state === "playing" || state === "lose" || state === "paused") {
         loadLevel(levelIndex);
         setState("playing");
       }
@@ -916,6 +1062,15 @@
     loadLevel(levelIndex);
     setState("playing");
   });
+
+  // Pause overlay buttons
+  document.getElementById("btn-resume").addEventListener("click", () => setState("playing"));
+  document.getElementById("btn-pause-restart").addEventListener("click", () => {
+    audio.init();
+    loadLevel(levelIndex);
+    setState("playing");
+  });
+  document.getElementById("btn-pause-menu").addEventListener("click", () => setState("title"));
 
   btnMute.addEventListener("click", () => {
     audio.init();
